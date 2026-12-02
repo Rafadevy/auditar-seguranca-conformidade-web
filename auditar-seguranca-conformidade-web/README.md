@@ -1,0 +1,2 @@
+# Skill V5.0 — Governança contínua
+Preserva os 96 controles e mapeamentos indicativos V4. Instale a pasta inteira em mecanismo de skills compatível. Consulte references/governanca.md para comandos, contrato e limites. Scripts opcionais requerem Python 3.10+ e jsonschema (requirements.txt). O exemplo é sintético, não uma auditoria real. Execute os testes com `python -m unittest discover -s tests -v`. O pipeline não é instalado automaticamente. A auditoria permanece somente leitura em relação ao alvo. Os 16 cenários comportamentais herdados não foram executados em agente real.
