@@ -6,6 +6,8 @@ Skill de auditoria de segurança e conformidade para sites, APIs e SaaS. O agent
 
 ## Por onde começar
 
+**[Estudo de caso: ValidaPro](auditar-seguranca-conformidade-web/examples/validapro/README.md).** Veja a aplicação da skill a um SaaS fictício criado para testes: 65 dos 96 controles avaliados, com evidências, critérios de aceite e uma decisão hipotética de não liberar. O exemplo inclui o relatório comentado e a matriz JSON V5.
+
 | Objetivo | Primeiro passo |
 | --- | --- |
 | Auditar um projeto | Instale a pasta [`auditar-seguranca-conformidade-web/`](auditar-seguranca-conformidade-web/) inteira no diretório de skills do agente. O [guia](GUIA-V5.md) traz um pedido de auditoria com alvo, revisão, ambiente e escopo. |

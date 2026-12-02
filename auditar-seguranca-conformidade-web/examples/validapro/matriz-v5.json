@@ -1,0 +1,1236 @@
+{
+    "achados":  [
+                    {
+                        "aceite":  "Manifesto sem publicação ampla e regras efetivas da rede revisadas.",
+                        "id":  "A-001",
+                        "causa":  "Compose de produção publica banco e cache em todas as interfaces; Redis sem autenticação explícita.",
+                        "componente":  "Infraestrutura",
+                        "evidencia":  "docker-compose.prod.yml, serviços postgres/redis: portas publicadas sem endereço de bind; firewall externo não observado. / Dockerfile executa como nextjs; serviços internos no docker-compose.prod.yml ampliam fronteira de rede. IAM cloud não fornecido.",
+                        "controles":  [
+                                          "1.11",
+                                          "1.25"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "Plataforma",
+                        "acao":  "Manter serviços na rede privada e restringir clientes."
+                    },
+                    {
+                        "aceite":  "Configuração inválida impede o fluxo; somente uma troca por link mesmo sob concorrência.",
+                        "id":  "A-002",
+                        "causa":  "Forgot/reset usam chave constante de fallback sem guarda de produção; reset não consome o token.",
+                        "componente":  "Recuperação de conta",
+                        "evidencia":  "api/auth/login condiciona credencial demonstrativa a modo não produção e falha do banco; forgot/reset admitem segredo padrão sem a mesma guarda. / api/auth/forgot assina JWT de uma hora e responde genericamente; api/auth/reset verifica assinatura e e-mail mas não registra consumo. / Git atual rastreia .env.example e não .env; verificador em api/auth/reset contém chave constante usada se a variável falhar. Histórico completo e rotação não inspecionados. / auth.ts restringe algoritmo e expiração; reset usa chave substituta e não exige emissor/destinatário. Tokens próprios; sem alegação sobre OIDC.",
+                        "controles":  [
+                                          "1.1",
+                                          "1.4",
+                                          "1.9",
+                                          "1.29"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "Identidade",
+                        "acao":  "Unificar validação de configuração e consumir credencial descartável atomicamente com a troca."
+                    },
+                    {
+                        "aceite":  "Evidência de desafio administrativo e revogação após logout/reset, inclusive em falha parcial.",
+                        "id":  "A-003",
+                        "causa":  "Login por senha emite sessão ADMIN sem segundo fator; logout e reset podem ignorar falha de revogação.",
+                        "componente":  "Sessão administrativa",
+                        "evidencia":  "api/auth/login:44–70 verifica senha e emite tokens também para ADMIN sem etapa MFA neste fluxo. / auth.ts rotaciona refresh e limita access a 15 min; revokeAllForUser ignora erro de banco; logout confirma e limpa cookies mesmo assim.",
+                        "controles":  [
+                                          "1.2",
+                                          "1.5"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "Identidade",
+                        "acao":  "Exigir MFA administrativo, propagar falhas e implementar invalidação verificável."
+                    },
+                    {
+                        "aceite":  "Indisponibilidade do storage deixa operação pendente; repetição conclui sem órfãos, inclusive chaves legadas.",
+                        "id":  "A-004",
+                        "causa":  "Falha de remoção de arquivo é absorvida; vínculo no banco pode ser apagado e a API retornar sucesso. O log ainda registra nome do titular.",
+                        "componente":  "Exclusão LGPD",
+                        "evidencia":  "crypto.ts implementa AES-GCM/HMAC para CPF; api/lgpd/delete conserva nome em atividade após exclusão. Criptografia de volumes e TLS reais pendentes. / api/billing/checkout devolve e.message no erro 500; api/lgpd/delete registra nome do titular no evento de exclusão. / api/lgpd/delete persiste o nome na descrição de atividade após apagar o cadastro; propósito de reter identificação não demonstrado no DPA. / api/lgpd/delete e storage.ts deleteUpload ignoram erros de arquivo antes da confirmação de eliminação. / docs/dpa.md §7 estipula 30 dias pós-rescisão e ciclo de backup; a remoção de arquivo pode falhar silenciosamente. / login-audit.ts registra IP, e-mail e agente; api/lgpd/delete retém nome do titular no log. ACL e retenção operacional pendentes.",
+                        "controles":  [
+                                          "1.10",
+                                          "1.23",
+                                          "2.4",
+                                          "2.6",
+                                          "2.7",
+                                          "6.2"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "Backend e privacidade",
+                        "acao":  "Persistir trabalho de expurgo até confirmação, reconciliar objetos e minimizar identificação no log."
+                    },
+                    {
+                        "aceite":  "Documento sem data ou correspondência deixa campos vazios e impede gravação incompleta.",
+                        "id":  "A-005",
+                        "causa":  "Na falta de correspondência ou data, a API oferece motorista arbitrário e datas calculadas; UI preenche o formulário.",
+                        "componente":  "OCR",
+                        "evidencia":  "OCR retorna dados estruturados sem execução de ferramentas; rota preenche dados faltantes e UI os oferece para salvar. Custo depende do provedor. / documents/upload indica OCR e confiança, mas rotula dado de vencimento substituído pela API como OCR.",
+                        "controles":  [
+                                          "1.32",
+                                          "3.10"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "Produto e backend",
+                        "acao":  "Retornar valores desconhecidos como nulos e exigir seleção/data explícitas."
+                    },
+                    {
+                        "aceite":  "Falha no banco permite redelivery; repetição e entrega fora de ordem convergem para a assinatura vigente.",
+                        "id":  "A-006",
+                        "causa":  "Evento assinado perde seu identificador no despacho; erro de persistência é suprimido antes do reconhecimento ao Stripe.",
+                        "componente":  "Faturamento",
+                        "evidencia":  "api/billing/webhook usa constructEvent sobre corpo original mas não encaminha event.id para deduplicação persistente. / Checkout valida plano/limite no servidor, mas sincronização de mudança pode ser reconhecida sem persistência. billing-events.ts:32–49. / Preço definido no servidor; billing-events.ts:42 suprime erro de atualização antes da resposta 200 do webhook.",
+                        "controles":  [
+                                          "1.20",
+                                          "1.26",
+                                          "3.16"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "Billing",
+                        "acao":  "Registrar evento e alteração duravelmente, responder sucesso só após confirmação; reconciliar eventos repetidos ou atrasados."
+                    },
+                    {
+                        "aceite":  "Matriz assinada pelo DPO e versão pública coerente com configuração, incluindo cookies e telemetria.",
+                        "id":  "A-007",
+                        "causa":  "Texto público modelo restringe compartilhamento a mensageria; DPA e adaptadores contemplam storage e OCR externos.",
+                        "componente":  "Aviso de privacidade",
+                        "evidencia":  "privacidade/page.tsx §§1–4 é navegável no código, mas se identifica como modelo e omite OCR do compartilhamento. / Aviso §§1–3 e docs/dpa.md §§1–7 descrevem dados e finalidades; não distinguem publicamente papéis por finalidade nem todos os fornecedores. / Aviso §2 lista bases em conjunto, sem vincular tratamento dos documentos ocupacionais a hipótese específica; adequação jurídica pendente. / docs/dpa.md §5 inventaria S3 e OCR, §8 é modelo sem assinatura; inventário público não acompanha as opções implementadas. / instrumentation.ts inicializa Sentry condicionalmente; aviso §3 cita somente mensageria, sem explicar telemetria opcional. / Aviso §§1–4 não descreve cookies; auth.ts e login efetivamente criam dois cookies de sessão. Não se presume necessidade de banner. / Aviso §3 diz infraestrutura própria e compartilhamento limitado; ocr.ts envia arquivos a provedores externos quando habilitados. / docs/dpa.md §§2–5 mapeia fluxos de motoristas; instrumentação e faturamento não estão reconciliados com aviso e papéis.",
+                        "controles":  [
+                                          "2.1",
+                                          "2.2",
+                                          "2.3",
+                                          "2.8",
+                                          "2.9",
+                                          "2.10",
+                                          "2.16",
+                                          "2.17"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "DPO e produto",
+                        "acao":  "Mapear papéis por finalidade, provedores habilitados, dados, bases e prazos; revisar aviso e DPA juntos."
+                    },
+                    {
+                        "aceite":  "Revisão conjunta das telas e contrato, com simulação documental de primeira compra, troca e cancelamento.",
+                        "id":  "A-008",
+                        "causa":  "Termos modelo remetem a proposta; troca de assinatura existente pode gerar pró-rata sem prévia discriminada na tela.",
+                        "componente":  "Contratação",
+                        "evidencia":  "termos/page.tsx descreve objeto e suporte, mas declara que o texto é modelo a substituir antes de produção. / configuracoes/page.tsx mostra preço mensal e limite; billing.ts habilita pró-rata na alteração sem discriminação na tela. / Preço mensal e gestão de assinatura aparecem em Configurações; termos §3 remete a proposta, sem regra de renovação ou ajuste proporcional. / Na superfície local de contratação (termos e aba Plano) não há regra de reembolso; proposta e checkout hospedado não fornecidos. / Termos identificam marca e suporte; página não identifica pessoa jurídica contratante e dados cadastrais. Aplicabilidade legal a validar. / Termos §2 descreve obrigações de uso/upload, sem explicitar direitos de uso do conteúdo e do serviço. / Botão Assinar na aba Plano aciona checkout; para assinatura existente API pode aplicar alteração sem prévia da pró-rata. / billing.ts configura create_prorations; cards de plano mostram preço e limite sem valor proporcional da troca.",
+                        "controles":  [
+                                          "3.1",
+                                          "3.2",
+                                          "3.3",
+                                          "3.5",
+                                          "3.6",
+                                          "3.9",
+                                          "3.11",
+                                          "3.12"
+                                      ],
+                        "severidade":  "P2",
+                        "responsavel":  "Produto e jurídico",
+                        "acao":  "Informar efeito e valor antes de confirmar; publicar condições, identificação, cancelamento, direitos de uso e reembolso."
+                    },
+                    {
+                        "aceite":  "Texto aprovado sem garantia absoluta e evidência datada para números divulgados.",
+                        "id":  "A-009",
+                        "causa":  "Tela de login promete ausência de multa; a função descrita nos termos é monitorar vencimentos e reduzir risco.",
+                        "componente":  "Publicidade",
+                        "evidencia":  "login/page.tsx promete ausência de multa; termos §1 descreve redução de risco, sem controle sobre fiscalização.",
+                        "controles":  [
+                                          "3.14"
+                                      ],
+                        "severidade":  "P2",
+                        "responsavel":  "Comercial",
+                        "acao":  "Qualificar a promessa e documentar fontes das métricas comerciais."
+                    },
+                    {
+                        "aceite":  "Cada campo tem nome acessível e erro anunciado na jornada cadastro/perfil.",
+                        "id":  "A-010",
+                        "causa":  "Rótulos de cadastro e perfil são irmãos dos campos sem associação explícita; login usa associação correta.",
+                        "componente":  "Formulários",
+                        "evidencia":  "login/page.tsx associa labels; signup/page.tsx:51–55 e configuracoes/page.tsx:367–387 não ligam os rótulos visíveis aos respectivos inputs. / Páginas legais usam header/main/h1/h2; nomes acessíveis de campos de senha em Configurações não são fornecidos pelos labels irmãos.",
+                        "controles":  [
+                                          "4.4",
+                                          "4.5"
+                                      ],
+                        "severidade":  "P2",
+                        "responsavel":  "Frontend",
+                        "acao":  "Associar rótulos, campos e mensagens."
+                    },
+                    {
+                        "aceite":  "Falhas retornam código estável e correlação; detalhes só em canal autorizado.",
+                        "id":  "A-011",
+                        "causa":  "Health público retorna estado dos serviços, fila e mensagem de exceção; checkout também devolve mensagem interna.",
+                        "componente":  "Diagnóstico",
+                        "evidencia":  "middleware.ts PUBLIC_API e api/health retornam checks detalhados e mensagem de exceção no caminho de erro. / api/billing/checkout devolve e.message no erro 500; api/lgpd/delete registra nome do titular no evento de exclusão. / next.config.mjs desativa cache de APIs; api/health ainda entrega diagnóstico excessivo no corpo da resposta pública.",
+                        "controles":  [
+                                          "1.14",
+                                          "1.23",
+                                          "1.31"
+                                      ],
+                        "severidade":  "P2",
+                        "responsavel":  "Plataforma e backend",
+                        "acao":  "Separar liveness público de diagnóstico restrito e sanitizar erros."
+                    },
+                    {
+                        "aceite":  "Inicialização limpa, evidência datada de backup e restauração de banco e documentos, tempos e perdas medidos.",
+                        "id":  "A-012",
+                        "causa":  "Script de backup que exige DATABASE_URL está montado como inicialização do Postgres, cujo ambiente no Compose não fornece essa variável.",
+                        "componente":  "Recuperação operacional",
+                        "evidencia":  "scripts/backup.sh e restore.sh e runbook §5 existem; Compose monta backup como hook de init, sem variável obrigatória e sem agendamento nessa definição. Nenhuma restauração comprovada. / Runbook §§4,5,7 orienta recuperação e escalonamento, sem RPO/RTO por serviço e comprovação de exercício.",
+                        "controles":  [
+                                          "6.1",
+                                          "6.12"
+                                      ],
+                        "severidade":  "P1",
+                        "responsavel":  "Plataforma",
+                        "acao":  "Remover hook de inicialização, agendar backup independente e validar restauração."
+                    },
+                    {
+                        "aceite":  "Evidência de limite agregado e orçamento sob indisponibilidade de Redis.",
+                        "id":  "A-013",
+                        "causa":  "Falha do Redis transforma limites compartilhados em limites por processo; limite por conta no login só é aplicado depois de conferir a senha incorreta.",
+                        "componente":  "Contenção de abuso",
+                        "evidencia":  "Login, forgot e reset usam rateLimitAsync; login:49–60 só verifica contador por conta depois da senha; rate-limit.ts volta à memória local. / api/documents/ocr limita frequência/tamanho antes do provedor; rate-limit.ts degrada para memória; sem orçamento financeiro mostrado pelo fluxo. / OCR retorna dados estruturados sem execução de ferramentas; rota preenche dados faltantes e UI os oferece para salvar. Custo depende do provedor.",
+                        "controles":  [
+                                          "1.3",
+                                          "1.18",
+                                          "1.32"
+                                      ],
+                        "severidade":  "P2",
+                        "responsavel":  "Backend e plataforma",
+                        "acao":  "Definir modo degradado limitado e orçamento por empresa para OCR."
+                    },
+                    {
+                        "aceite":  "SBOM e parecer sobre exceções vinculados ao digest da versão.",
+                        "id":  "A-014",
+                        "causa":  "Build respeita lockfile, porém usa imagem por tag mutável. Inventário parcial de licenças, sem decisão de compatibilidade abrangente no material.",
+                        "componente":  "Cadeia de fornecimento",
+                        "evidencia":  "package-lock.json contém metadados de licença; pacote de ícones inclui texto ISC/MIT. Sem revisão de compatibilidade apresentada com o inventário. / Dockerfile usa npm ci com lockfile, mas FROM node:20-alpine não fixa digest. Assinaturas de deploy não verificadas.",
+                        "controles":  [
+                                          "5.3",
+                                          "6.15"
+                                      ],
+                        "severidade":  "P2",
+                        "responsavel":  "Engenharia de release",
+                        "acao":  "Fixar digest, inventariar licenças e revisar avisos/distribuição e advisories."
+                    },
+                    {
+                        "aceite":  "Exercício documentado com recuperação medida e decisão registrada sobre comunicação.",
+                        "id":  "A-015",
+                        "causa":  "Runbook contém procedimentos, mas não discrimina objetivos de recuperação por serviço nem critérios completos de notificação de dados pessoais.",
+                        "componente":  "Continuidade e incidentes",
+                        "evidencia":  "docs/dpa.md §6 e runbook §7 cobrem aviso ao cliente e escalonamento, sem fluxo completo de decisão do DPO. / docs/dpa.md §6 prevê aviso à controladora; runbook §7 manda comunicar clientes, sem matriz de decisão para incidentes de dados. / docs/runbook.md §1 inventaria dependências e efeitos de falha; sem atribuição de dono por ativo. / Runbook §§4,5,7 orienta recuperação e escalonamento, sem RPO/RTO por serviço e comprovação de exercício. / Runbook §4 trata falha de S3 e e-mail; não cobre contingência de cobrança Stripe presente no backend.",
+                        "controles":  [
+                                          "2.14",
+                                          "6.5",
+                                          "6.10",
+                                          "6.12",
+                                          "6.13"
+                                      ],
+                        "severidade":  "P2",
+                        "responsavel":  "Operações e DPO",
+                        "acao":  "Definir RTO/RPO, escalonamento com DPO, suplentes e contingência por dependência."
+                    }
+                ],
+    "gate":  "NÃO LIBERAR",
+    "revisao":  "7d3d059f0b6516e45c8e90f31ed196cf56c3f5f8",
+    "alvo": "ValidaPro — projeto fictício de teste (exemplo prático)",
+    "ambiente":  "checkout local",
+    "bloqueio_explicito":  false,
+    "escopo":  "Pré-auditoria estática do SaaS web, API multiempresa, cobrança e OCR",
+    "controles":  [
+                      {
+                          "id":  "1.1",
+                          "achados":  [
+                                          "A-002"
+                                      ],
+                          "justificativa":  "api/auth/login condiciona credencial demonstrativa a modo não produção e falha do banco; forgot/reset admitem segredo padrão sem a mesma guarda.",
+                          "evidencia":  "api/auth/login condiciona credencial demonstrativa a modo não produção e falha do banco; forgot/reset admitem segredo padrão sem a mesma guarda.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.2",
+                          "achados":  [
+                                          "A-003"
+                                      ],
+                          "justificativa":  "api/auth/login:44–70 verifica senha e emite tokens também para ADMIN sem etapa MFA neste fluxo.",
+                          "evidencia":  "api/auth/login:44–70 verifica senha e emite tokens também para ADMIN sem etapa MFA neste fluxo.",
+                          "status":  "Ausente",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.3",
+                          "achados":  [
+                                          "A-013"
+                                      ],
+                          "justificativa":  "Login, forgot e reset usam rateLimitAsync; login:49–60 só verifica contador por conta depois da senha; rate-limit.ts volta à memória local.",
+                          "evidencia":  "Login, forgot e reset usam rateLimitAsync; login:49–60 só verifica contador por conta depois da senha; rate-limit.ts volta à memória local.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.4",
+                          "achados":  [
+                                          "A-002"
+                                      ],
+                          "justificativa":  "api/auth/forgot assina JWT de uma hora e responde genericamente; api/auth/reset verifica assinatura e e-mail mas não registra consumo.",
+                          "evidencia":  "api/auth/forgot assina JWT de uma hora e responde genericamente; api/auth/reset verifica assinatura e e-mail mas não registra consumo.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.5",
+                          "achados":  [
+                                          "A-003"
+                                      ],
+                          "justificativa":  "auth.ts rotaciona refresh e limita access a 15 min; revokeAllForUser ignora erro de banco; logout confirma e limpa cookies mesmo assim.",
+                          "evidencia":  "auth.ts rotaciona refresh e limita access a 15 min; revokeAllForUser ignora erro de banco; logout confirma e limpa cookies mesmo assim.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.6",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "auth.ts buildAuthCookies e clearAuthCookies, usados em login/logout: Path, expiração, HttpOnly, Strict e Secure em produção.",
+                          "evidencia":  "auth.ts buildAuthCookies e clearAuthCookies, usados em login/logout: Path, expiração, HttpOnly, Strict e Secure em produção.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.7",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Amostra de leitura de arquivo, exportação e exclusão de motorista: handlers exigem autenticação e permissão antes do acesso ao recurso.",
+                          "evidencia":  "Amostra de leitura de arquivo, exportação e exclusão de motorista: handlers exigem autenticação e permissão antes do acesso ao recurso.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.8",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "api/documents/file:20–35 valida permissão e empresa do motorista; api/lgpd/delete restringe busca por id e companyId. Escopo: essas operações.",
+                          "evidencia":  "api/documents/file:20–35 valida permissão e empresa do motorista; api/lgpd/delete restringe busca por id e companyId. Escopo: essas operações.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.9",
+                          "achados":  [
+                                          "A-002"
+                                      ],
+                          "justificativa":  "Git atual rastreia .env.example e não .env; verificador em api/auth/reset contém chave constante usada se a variável falhar. Histórico completo e rotação não inspecionados.",
+                          "evidencia":  "Git atual rastreia .env.example e não .env; verificador em api/auth/reset contém chave constante usada se a variável falhar. Histórico completo e rotação não inspecionados.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.10",
+                          "achados":  [
+                                          "A-004"
+                                      ],
+                          "justificativa":  "crypto.ts implementa AES-GCM/HMAC para CPF; api/lgpd/delete conserva nome em atividade após exclusão. Criptografia de volumes e TLS reais pendentes.",
+                          "evidencia":  "crypto.ts implementa AES-GCM/HMAC para CPF; api/lgpd/delete conserva nome em atividade após exclusão. Criptografia de volumes e TLS reais pendentes.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.11",
+                          "achados":  [
+                                          "A-001"
+                                      ],
+                          "justificativa":  "docker-compose.prod.yml, serviços postgres/redis: portas publicadas sem endereço de bind; firewall externo não observado.",
+                          "evidencia":  "docker-compose.prod.yml, serviços postgres/redis: portas publicadas sem endereço de bind; firewall externo não observado.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.12",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "scripts/backup.sh usa ./backups por padrão; public/ inventariado contém somente favicon; sem publicação de backups no Compose revisado.",
+                          "evidencia":  "scripts/backup.sh usa ./backups por padrão; public/ inventariado contém somente favicon; sem publicação de backups no Compose revisado.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.13",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Obter inventário de previews, dados utilizados e regras de ingresso.",
+                          "evidencia":  "Pendente: Obter inventário de previews, dados utilizados e regras de ingresso.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "1.14",
+                          "achados":  [
+                                          "A-011"
+                                      ],
+                          "justificativa":  "middleware.ts PUBLIC_API e api/health retornam checks detalhados e mensagem de exceção no caminho de erro.",
+                          "evidencia":  "middleware.ts PUBLIC_API e api/health retornam checks detalhados e mensagem de exceção no caminho de erro.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.15",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "HSTS na fonte não prova terminação TLS; obter configuração do proxy e certificados.",
+                          "evidencia":  "Pendente: HSTS na fonte não prova terminação TLS; obter configuração do proxy e certificados.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "1.16",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "CSRF visível no middleware e Prisma na amostra; faltou revisão suficiente de sinks de renderização e consultas em todo o fluxo.",
+                          "evidencia":  "Pendente: CSRF visível no middleware e Prisma na amostra; faltou revisão suficiente de sinks de renderização e consultas em todo o fluxo.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "1.17",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "auth.ts corsHeaders compara host e protocolo; handlers de documentos aplicam RBAC separado. Escopo: política codificada, não lista real de origens.",
+                          "evidencia":  "auth.ts corsHeaders compara host e protocolo; handlers de documentos aplicam RBAC separado. Escopo: política codificada, não lista real de origens.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.18",
+                          "achados":  [
+                                          "A-013"
+                                      ],
+                          "justificativa":  "api/documents/ocr limita frequência/tamanho antes do provedor; rate-limit.ts degrada para memória; sem orçamento financeiro mostrado pelo fluxo.",
+                          "evidencia":  "api/documents/ocr limita frequência/tamanho antes do provedor; rate-limit.ts degrada para memória; sem orçamento financeiro mostrado pelo fluxo.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.19",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "api/documents/upload:22–40,76–104 confere permissão, tipo, extensão, assinatura, tamanho e empresa; storage.ts grava fora de public; leitura protegida. ACL da nuvem não observada.",
+                          "evidencia":  "api/documents/upload:22–40,76–104 confere permissão, tipo, extensão, assinatura, tamanho e empresa; storage.ts grava fora de public; leitura protegida. ACL da nuvem não observada.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.20",
+                          "achados":  [
+                                          "A-006"
+                                      ],
+                          "justificativa":  "api/billing/webhook usa constructEvent sobre corpo original mas não encaminha event.id para deduplicação persistente.",
+                          "evidencia":  "api/billing/webhook usa constructEvent sobre corpo original mas não encaminha event.id para deduplicação persistente.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.21",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "next.config.mjs define HSTS, nosniff, framing e referrer; middleware.ts aplica CSP por nonce às páginas no ramo de produção.",
+                          "evidencia":  "next.config.mjs define HSTS, nosniff, framing e referrer; middleware.ts aplica CSP por nonce às páginas no ramo de produção.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.22",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "alert-sender.ts:57–74 usa safeWebhookPost; ssrf.ts resolve e fixa IP validado na conexão, sem seguir redirecionamento. Escopo: webhook configurável.",
+                          "evidencia":  "alert-sender.ts:57–74 usa safeWebhookPost; ssrf.ts resolve e fixa IP validado na conexão, sem seguir redirecionamento. Escopo: webhook configurável.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.23",
+                          "achados":  [
+                                          "A-011",
+                                          "A-004"
+                                      ],
+                          "justificativa":  "api/billing/checkout devolve e.message no erro 500; api/lgpd/delete registra nome do titular no evento de exclusão.",
+                          "evidencia":  "api/billing/checkout devolve e.message no erro 500; api/lgpd/delete registra nome do titular no evento de exclusão.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.24",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "package-lock.json permite inventário; falta evidência de advisories por versão e triagem.",
+                          "evidencia":  "Pendente: package-lock.json permite inventário; falta evidência de advisories por versão e triagem.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "1.25",
+                          "achados":  [
+                                          "A-001"
+                                      ],
+                          "justificativa":  "Dockerfile executa como nextjs; serviços internos no docker-compose.prod.yml ampliam fronteira de rede. IAM cloud não fornecido.",
+                          "evidencia":  "Dockerfile executa como nextjs; serviços internos no docker-compose.prod.yml ampliam fronteira de rede. IAM cloud não fornecido.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.26",
+                          "achados":  [
+                                          "A-006"
+                                      ],
+                          "justificativa":  "Checkout valida plano/limite no servidor, mas sincronização de mudança pode ser reconhecida sem persistência. billing-events.ts:32–49.",
+                          "evidencia":  "Checkout valida plano/limite no servidor, mas sincronização de mudança pode ser reconhecida sem persistência. billing-events.ts:32–49.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.27",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Arquivos e export filtram por empresa; falta rastreio completo de filas, caches e todas as consultas entre tenants.",
+                          "evidencia":  "Pendente: Arquivos e export filtram por empresa; falta rastreio completo de filas, caches e todas as consultas entre tenants.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "1.28",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "No signup e upgrade amostrados, Zod valida entrada; papel e companyId vêm do servidor e a atualização escreve campo explícito.",
+                          "evidencia":  "No signup e upgrade amostrados, Zod valida entrada; papel e companyId vêm do servidor e a atualização escreve campo explícito.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.29",
+                          "achados":  [
+                                          "A-002"
+                                      ],
+                          "justificativa":  "auth.ts restringe algoritmo e expiração; reset usa chave substituta e não exige emissor/destinatário. Tokens próprios; sem alegação sobre OIDC.",
+                          "evidencia":  "auth.ts restringe algoritmo e expiração; reset usa chave substituta e não exige emissor/destinatário. Tokens próprios; sem alegação sobre OIDC.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.30",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "storage.ts resolveUploadPath e variante legada sanitizam segmentos e verificam raiz; alert-sender.ts rejeita redirects na chamada configurável.",
+                          "evidencia":  "storage.ts resolveUploadPath e variante legada sanitizam segmentos e verificam raiz; alert-sender.ts rejeita redirects na chamada configurável.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.31",
+                          "achados":  [
+                                          "A-011"
+                                      ],
+                          "justificativa":  "next.config.mjs desativa cache de APIs; api/health ainda entrega diagnóstico excessivo no corpo da resposta pública.",
+                          "evidencia":  "next.config.mjs desativa cache de APIs; api/health ainda entrega diagnóstico excessivo no corpo da resposta pública.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "1.32",
+                          "achados":  [
+                                          "A-005",
+                                          "A-013"
+                                      ],
+                          "justificativa":  "OCR retorna dados estruturados sem execução de ferramentas; rota preenche dados faltantes e UI os oferece para salvar. Custo depende do provedor.",
+                          "evidencia":  "OCR retorna dados estruturados sem execução de ferramentas; rota preenche dados faltantes e UI os oferece para salvar. Custo depende do provedor.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.1",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "privacidade/page.tsx §§1–4 é navegável no código, mas se identifica como modelo e omite OCR do compartilhamento.",
+                          "evidencia":  "privacidade/page.tsx §§1–4 é navegável no código, mas se identifica como modelo e omite OCR do compartilhamento.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.2",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "Aviso §§1–3 e docs/dpa.md §§1–7 descrevem dados e finalidades; não distinguem publicamente papéis por finalidade nem todos os fornecedores.",
+                          "evidencia":  "Aviso §§1–3 e docs/dpa.md §§1–7 descrevem dados e finalidades; não distinguem publicamente papéis por finalidade nem todos os fornecedores.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.3",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "Aviso §2 lista bases em conjunto, sem vincular tratamento dos documentos ocupacionais a hipótese específica; adequação jurídica pendente.",
+                          "evidencia":  "Aviso §2 lista bases em conjunto, sem vincular tratamento dos documentos ocupacionais a hipótese específica; adequação jurídica pendente.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.4",
+                          "achados":  [
+                                          "A-004"
+                                      ],
+                          "justificativa":  "api/lgpd/delete persiste o nome na descrição de atividade após apagar o cadastro; propósito de reter identificação não demonstrado no DPA.",
+                          "evidencia":  "api/lgpd/delete persiste o nome na descrição de atividade após apagar o cadastro; propósito de reter identificação não demonstrado no DPA.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.5",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Aviso §4 dá canal, direitos e prazo; docs/dpa.md §4 mapeia acesso/correção/eliminação e api/lgpd/export aplica escopo. Atendimento real não medido.",
+                          "evidencia":  "Aviso §4 dá canal, direitos e prazo; docs/dpa.md §4 mapeia acesso/correção/eliminação e api/lgpd/export aplica escopo. Atendimento real não medido.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.6",
+                          "achados":  [
+                                          "A-004"
+                                      ],
+                          "justificativa":  "api/lgpd/delete e storage.ts deleteUpload ignoram erros de arquivo antes da confirmação de eliminação.",
+                          "evidencia":  "api/lgpd/delete e storage.ts deleteUpload ignoram erros de arquivo antes da confirmação de eliminação.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.7",
+                          "achados":  [
+                                          "A-004"
+                                      ],
+                          "justificativa":  "docs/dpa.md §7 estipula 30 dias pós-rescisão e ciclo de backup; a remoção de arquivo pode falhar silenciosamente.",
+                          "evidencia":  "docs/dpa.md §7 estipula 30 dias pós-rescisão e ciclo de backup; a remoção de arquivo pode falhar silenciosamente.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.8",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "docs/dpa.md §5 inventaria S3 e OCR, §8 é modelo sem assinatura; inventário público não acompanha as opções implementadas.",
+                          "evidencia":  "docs/dpa.md §5 inventaria S3 e OCR, §8 é modelo sem assinatura; inventário público não acompanha as opções implementadas.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.9",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "instrumentation.ts inicializa Sentry condicionalmente; aviso §3 cita somente mensageria, sem explicar telemetria opcional.",
+                          "evidencia":  "instrumentation.ts inicializa Sentry condicionalmente; aviso §3 cita somente mensageria, sem explicar telemetria opcional.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.10",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "Aviso §§1–4 não descreve cookies; auth.ts e login efetivamente criam dois cookies de sessão. Não se presume necessidade de banner.",
+                          "evidencia":  "Aviso §§1–4 não descreve cookies; auth.ts e login efetivamente criam dois cookies de sessão. Não se presume necessidade de banner.",
+                          "status":  "Ausente",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.11",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Solicitar avaliação de público elegível e tratamento eventual de menores.",
+                          "evidencia":  "Pendente: Solicitar avaliação de público elegível e tratamento eventual de menores.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "2.12",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Alertas transacionais não demonstram inventário de campanhas ou descadastro; obter fluxos de marketing.",
+                          "evidencia":  "Pendente: Alertas transacionais não demonstram inventário de campanhas ou descadastro; obter fluxos de marketing.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "2.13",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Escopo de distribuição examinado é aplicação Next.js web, sem pacote de loja.",
+                          "evidencia":  "Escopo de distribuição examinado é aplicação Next.js web, sem pacote de loja.",
+                          "status":  "Não se aplica",
+                          "confianca":  "alta"
+                      },
+                      {
+                          "id":  "2.14",
+                          "achados":  [
+                                          "A-015"
+                                      ],
+                          "justificativa":  "docs/dpa.md §6 e runbook §7 cobrem aviso ao cliente e escalonamento, sem fluxo completo de decisão do DPO.",
+                          "evidencia":  "docs/dpa.md §6 e runbook §7 cobrem aviso ao cliente e escalonamento, sem fluxo completo de decisão do DPO.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.15",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Provedores opcionais identificados; obter região, contrato e avaliação dos fluxos realmente habilitados.",
+                          "evidencia":  "Pendente: Provedores opcionais identificados; obter região, contrato e avaliação dos fluxos realmente habilitados.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "2.16",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "Aviso §3 diz infraestrutura própria e compartilhamento limitado; ocr.ts envia arquivos a provedores externos quando habilitados.",
+                          "evidencia":  "Aviso §3 diz infraestrutura própria e compartilhamento limitado; ocr.ts envia arquivos a provedores externos quando habilitados.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.17",
+                          "achados":  [
+                                          "A-007"
+                                      ],
+                          "justificativa":  "docs/dpa.md §§2–5 mapeia fluxos de motoristas; instrumentação e faturamento não estão reconciliados com aviso e papéis.",
+                          "evidencia":  "docs/dpa.md §§2–5 mapeia fluxos de motoristas; instrumentação e faturamento não estão reconciliados com aviso e papéis.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "2.18",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Obter avaliação de risco de documentos ocupacionais, decisão sobre impacto e responsável.",
+                          "evidencia":  "Pendente: Obter avaliação de risco de documentos ocupacionais, decisão sobre impacto e responsável.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "3.1",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "termos/page.tsx descreve objeto e suporte, mas declara que o texto é modelo a substituir antes de produção.",
+                          "evidencia":  "termos/page.tsx descreve objeto e suporte, mas declara que o texto é modelo a substituir antes de produção.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.2",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "configuracoes/page.tsx mostra preço mensal e limite; billing.ts habilita pró-rata na alteração sem discriminação na tela.",
+                          "evidencia":  "configuracoes/page.tsx mostra preço mensal e limite; billing.ts habilita pró-rata na alteração sem discriminação na tela.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.3",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "Preço mensal e gestão de assinatura aparecem em Configurações; termos §3 remete a proposta, sem regra de renovação ou ajuste proporcional.",
+                          "evidencia":  "Preço mensal e gestão de assinatura aparecem em Configurações; termos §3 remete a proposta, sem regra de renovação ou ajuste proporcional.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.4",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Configurações abre portal Stripe; obter configuração efetiva e condições do fluxo de cancelamento.",
+                          "evidencia":  "Pendente: Configurações abre portal Stripe; obter configuração efetiva e condições do fluxo de cancelamento.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "3.5",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "Na superfície local de contratação (termos e aba Plano) não há regra de reembolso; proposta e checkout hospedado não fornecidos.",
+                          "evidencia":  "Na superfície local de contratação (termos e aba Plano) não há regra de reembolso; proposta e checkout hospedado não fornecidos.",
+                          "status":  "Ausente",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.6",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "Termos identificam marca e suporte; página não identifica pessoa jurídica contratante e dados cadastrais. Aplicabilidade legal a validar.",
+                          "evidencia":  "Termos identificam marca e suporte; página não identifica pessoa jurídica contratante e dados cadastrais. Aplicabilidade legal a validar.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.7",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Solicitar inventário de campanhas, patrocínios e canais fora da aplicação.",
+                          "evidencia":  "Pendente: Solicitar inventário de campanhas, patrocínios e canais fora da aplicação.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "3.8",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Login apresenta número de frotas; obter fonte e data antes de concluir autenticidade.",
+                          "evidencia":  "Pendente: Login apresenta número de frotas; obter fonte e data antes de concluir autenticidade.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "3.9",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "Termos §2 descreve obrigações de uso/upload, sem explicitar direitos de uso do conteúdo e do serviço.",
+                          "evidencia":  "Termos §2 descreve obrigações de uso/upload, sem explicitar direitos de uso do conteúdo e do serviço.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.10",
+                          "achados":  [
+                                          "A-005"
+                                      ],
+                          "justificativa":  "documents/upload indica OCR e confiança, mas rotula dado de vencimento substituído pela API como OCR.",
+                          "evidencia":  "documents/upload indica OCR e confiança, mas rotula dado de vencimento substituído pela API como OCR.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.11",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "Botão Assinar na aba Plano aciona checkout; para assinatura existente API pode aplicar alteração sem prévia da pró-rata.",
+                          "evidencia":  "Botão Assinar na aba Plano aciona checkout; para assinatura existente API pode aplicar alteração sem prévia da pró-rata.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.12",
+                          "achados":  [
+                                          "A-008"
+                                      ],
+                          "justificativa":  "billing.ts configura create_prorations; cards de plano mostram preço e limite sem valor proporcional da troca.",
+                          "evidencia":  "billing.ts configura create_prorations; cards de plano mostram preço e limite sem valor proporcional da troca.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.13",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Sem base independente para verificar origem ou manipulação de avaliações.",
+                          "evidencia":  "Pendente: Sem base independente para verificar origem ou manipulação de avaliações.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "3.14",
+                          "achados":  [
+                                          "A-009"
+                                      ],
+                          "justificativa":  "login/page.tsx promete ausência de multa; termos §1 descreve redução de risco, sem controle sobre fiscalização.",
+                          "evidencia":  "login/page.tsx promete ausência de multa; termos §1 descreve redução de risco, sem controle sobre fiscalização.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "3.15",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Distribuição analisada via navegador, sem submissão a loja no escopo.",
+                          "evidencia":  "Distribuição analisada via navegador, sem submissão a loja no escopo.",
+                          "status":  "Não se aplica",
+                          "confianca":  "alta"
+                      },
+                      {
+                          "id":  "3.16",
+                          "achados":  [
+                                          "A-006"
+                                      ],
+                          "justificativa":  "Preço definido no servidor; billing-events.ts:42 suprime erro de atualização antes da resposta 200 do webhook.",
+                          "evidencia":  "Preço definido no servidor; billing-events.ts:42 suprime erro de atualização antes da resposta 200 do webhook.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "4.1",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Na amostra login/termos/aviso, ícones decorativos junto a texto têm aria-hidden; canvas decorativo do shader também.",
+                          "evidencia":  "Na amostra login/termos/aviso, ícones decorativos junto a texto têm aria-hidden; canvas decorativo do shader também.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "4.2",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Obter medições de contraste nos estados normal, foco, erro e desabilitado.",
+                          "evidencia":  "Pendente: Obter medições de contraste nos estados normal, foco, erro e desabilitado.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "4.3",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Elementos nativos presentes; falta evidência de ordem e foco nas jornadas completas.",
+                          "evidencia":  "Pendente: Elementos nativos presentes; falta evidência de ordem e foco nas jornadas completas.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "4.4",
+                          "achados":  [
+                                          "A-010"
+                                      ],
+                          "justificativa":  "login/page.tsx associa labels; signup/page.tsx:51–55 e configuracoes/page.tsx:367–387 não ligam os rótulos visíveis aos respectivos inputs.",
+                          "evidencia":  "login/page.tsx associa labels; signup/page.tsx:51–55 e configuracoes/page.tsx:367–387 não ligam os rótulos visíveis aos respectivos inputs.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "4.5",
+                          "achados":  [
+                                          "A-010"
+                                      ],
+                          "justificativa":  "Páginas legais usam header/main/h1/h2; nomes acessíveis de campos de senha em Configurações não são fornecidos pelos labels irmãos.",
+                          "evidencia":  "Páginas legais usam header/main/h1/h2; nomes acessíveis de campos de senha em Configurações não são fornecidos pelos labels irmãos.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "4.6",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "documents/upload/page.tsx:212–230 exibe percentuais e orientação escrita além das cores de confiança. Escopo: estados OCR.",
+                          "evidencia":  "documents/upload/page.tsx:212–230 exibe percentuais e orientação escrita além das cores de confiança. Escopo: estados OCR.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "4.7",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Classes responsivas não demonstram reflow/zoom; solicitar evidências em largura reduzida.",
+                          "evidencia":  "Pendente: Classes responsivas não demonstram reflow/zoom; solicitar evidências em largura reduzida.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "4.8",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "shader-background.tsx:301 respeita prefers-reduced-motion; globals.css:283 reduz transições/animações. Amostra: tela de login e shader.",
+                          "evidencia":  "shader-background.tsx:301 respeita prefers-reduced-motion; globals.css:283 reduz transições/animações. Amostra: tela de login e shader.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "4.9",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Obter verificação de foco, anúncio e restauração em menus e mensagens dinâmicas.",
+                          "evidencia":  "Pendente: Obter verificação de foco, anúncio e restauração em menus e mensagens dinâmicas.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "4.10",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Confirmar existência de mídia instrucional e alternativas em todos os canais.",
+                          "evidencia":  "Pendente: Confirmar existência de mídia instrucional e alternativas em todos os canais.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "5.1",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "LICENSE do lucide-react permite uso com condições; obter proveniência de todos os ativos e fontes.",
+                          "evidencia":  "Pendente: LICENSE do lucide-react permite uso com condições; obter proveniência de todos os ativos e fontes.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "5.2",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Aviso acompanha pacote lucide-react instalado; falta examinar avisos efetivamente distribuídos.",
+                          "evidencia":  "Pendente: Aviso acompanha pacote lucide-react instalado; falta examinar avisos efetivamente distribuídos.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "5.3",
+                          "achados":  [
+                                          "A-014"
+                                      ],
+                          "justificativa":  "package-lock.json contém metadados de licença; pacote de ícones inclui texto ISC/MIT. Sem revisão de compatibilidade apresentada com o inventário.",
+                          "evidencia":  "package-lock.json contém metadados de licença; pacote de ícones inclui texto ISC/MIT. Sem revisão de compatibilidade apresentada com o inventário.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "5.4",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Termos tratam de veracidade, mas faltam registros de proveniência e autorizações.",
+                          "evidencia":  "Pendente: Termos tratam de veracidade, mas faltam registros de proveniência e autorizações.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.1",
+                          "achados":  [
+                                          "A-012"
+                                      ],
+                          "justificativa":  "scripts/backup.sh e restore.sh e runbook §5 existem; Compose monta backup como hook de init, sem variável obrigatória e sem agendamento nessa definição. Nenhuma restauração comprovada.",
+                          "evidencia":  "scripts/backup.sh e restore.sh e runbook §5 existem; Compose monta backup como hook de init, sem variável obrigatória e sem agendamento nessa definição. Nenhuma restauração comprovada.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.2",
+                          "achados":  [
+                                          "A-004"
+                                      ],
+                          "justificativa":  "login-audit.ts registra IP, e-mail e agente; api/lgpd/delete retém nome do titular no log. ACL e retenção operacional pendentes.",
+                          "evidencia":  "login-audit.ts registra IP, e-mail e agente; api/lgpd/delete retém nome do titular no log. ACL e retenção operacional pendentes.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.3",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Health checks e Sentry condicional visíveis; pedir destinos, limiares, plantão e prova de entrega de alerta.",
+                          "evidencia":  "Pendente: Health checks e Sentry condicional visíveis; pedir destinos, limiares, plantão e prova de entrega de alerta.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.4",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "docs/runbook.md §§4,7 descreve cenários, on-call, escalação à engenharia, comunicação e revisão pós-incidente. Atendido como plano técnico documental.",
+                          "evidencia":  "docs/runbook.md §§4,7 descreve cenários, on-call, escalação à engenharia, comunicação e revisão pós-incidente. Atendido como plano técnico documental.",
+                          "status":  "Atendido",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.5",
+                          "achados":  [
+                                          "A-015"
+                                      ],
+                          "justificativa":  "docs/dpa.md §6 prevê aviso à controladora; runbook §7 manda comunicar clientes, sem matriz de decisão para incidentes de dados.",
+                          "evidencia":  "docs/dpa.md §6 prevê aviso à controladora; runbook §7 manda comunicar clientes, sem matriz de decisão para incidentes de dados.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.6",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "docs/pentest-checklist.md contém janela em branco e resultados esperados; solicitar relatório datado e revalidação.",
+                          "evidencia":  "Pendente: docs/pentest-checklist.md contém janela em branco e resultados esperados; solicitar relatório datado e revalidação.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.7",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Solicitar aprovação de PRs e proteção de branch; commit isolado não comprova processo.",
+                          "evidencia":  "Pendente: Solicitar aprovação de PRs e proteção de branch; commit isolado não comprova processo.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.8",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "RBAC e usuário de container observados; faltam inventário e revisões de privilégio do ambiente.",
+                          "evidencia":  "Pendente: RBAC e usuário de container observados; faltam inventário e revisões de privilégio do ambiente.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.9",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Checklist de pentest prevê abrir issues; pedir registros de triagem e acompanhamento reais.",
+                          "evidencia":  "Pendente: Checklist de pentest prevê abrir issues; pedir registros de triagem e acompanhamento reais.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.10",
+                          "achados":  [
+                                          "A-015"
+                                      ],
+                          "justificativa":  "docs/runbook.md §1 inventaria dependências e efeitos de falha; sem atribuição de dono por ativo.",
+                          "evidencia":  "docs/runbook.md §1 inventaria dependências e efeitos de falha; sem atribuição de dono por ativo.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.11",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Solicitar política e permissões do pipeline efetivo e acesso ao cofre.",
+                          "evidencia":  "Pendente: Solicitar política e permissões do pipeline efetivo e acesso ao cofre.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.12",
+                          "achados":  [
+                                          "A-015",
+                                          "A-012"
+                                      ],
+                          "justificativa":  "Runbook §§4,5,7 orienta recuperação e escalonamento, sem RPO/RTO por serviço e comprovação de exercício.",
+                          "evidencia":  "Runbook §§4,5,7 orienta recuperação e escalonamento, sem RPO/RTO por serviço e comprovação de exercício.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.13",
+                          "achados":  [
+                                          "A-015"
+                                      ],
+                          "justificativa":  "Runbook §4 trata falha de S3 e e-mail; não cobre contingência de cobrança Stripe presente no backend.",
+                          "evidencia":  "Runbook §4 trata falha de S3 e e-mail; não cobre contingência de cobrança Stripe presente no backend.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.14",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Solicitar calendário, responsável, relatórios e seguimento de auditorias periódicas.",
+                          "evidencia":  "Pendente: Solicitar calendário, responsável, relatórios e seguimento de auditorias periódicas.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      },
+                      {
+                          "id":  "6.15",
+                          "achados":  [
+                                          "A-014"
+                                      ],
+                          "justificativa":  "Dockerfile usa npm ci com lockfile, mas FROM node:20-alpine não fixa digest. Assinaturas de deploy não verificadas.",
+                          "evidencia":  "Dockerfile usa npm ci com lockfile, mas FROM node:20-alpine não fixa digest. Assinaturas de deploy não verificadas.",
+                          "status":  "Parcial",
+                          "confianca":  "média"
+                      },
+                      {
+                          "id":  "6.16",
+                          "achados":  [
+
+                                      ],
+                          "justificativa":  "Solicitar plano de rollback de versão/migração e evidência de revisão ou exercício.",
+                          "evidencia":  "Pendente: Solicitar plano de rollback de versão/migração e evidência de revisão ou exercício.",
+                          "status":  "Não verificado",
+                          "confianca":  "baixa"
+                      }
+                  ],
+    "criticos":  [
+                     "1.2",
+                     "1.3",
+                     "1.4",
+                     "1.5",
+                     "1.7",
+                     "1.8",
+                     "1.9",
+                     "1.10",
+                     "1.11",
+                     "1.16",
+                     "1.18",
+                     "1.19",
+                     "1.20",
+                     "1.27",
+                     "1.28",
+                     "1.32",
+                     "2.3",
+                     "2.6",
+                     "2.15",
+                     "3.2",
+                     "3.3",
+                     "3.4",
+                     "3.5",
+                     "3.16",
+                     "6.1"
+                 ],
+    "cobertura_suficiente":  true
+}
